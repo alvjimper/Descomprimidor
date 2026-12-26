@@ -1,0 +1,32 @@
+[package]
+name = "extractor"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+
+[dependencies]
+protocolo.workspace = true
+flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
+tar = { version = "0.4.46", default-features = false }
+zip = { version = "9.9.0", default-features = false, features = [
+    "deflate-flate2-zlib-rs",
+    "deflate64",
+    "aes-crypto",
+] }
+lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "xz"] }
+ruzstd = "0.9.1"
+sevenz-rust2 = { version = "0.27", default-features = false, features = [
+    "aes256",
+    "bzip2",
+    "deflate",
+    "ppmd",
+] }
+# Solo lectura: sin la parte que crea o repara archivos RAR.
+rars = { version = "0.13.3", default-features = false, features = [
+    "encryption",
+    "cjk-names",
+] }

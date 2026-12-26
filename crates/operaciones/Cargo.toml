@@ -1,0 +1,23 @@
+[package]
+name = "operaciones"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aislamiento.workspace = true
+politica.workspace = true
+protocolo.workspace = true
+serde = { version = "1.0", features = ["derive"] }
+zeroize = "1.9"
+windows = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_Time",
+] }

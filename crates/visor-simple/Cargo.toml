@@ -1,0 +1,20 @@
+[package]
+name = "visor-simple"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+
+[dependencies]
+protocolo.workspace = true
+encoding_rs = "0.8.44"
+pdfium-render = { version = "0.9.7", default-features = false, features = [
+    "pdfium_latest",
+    # Imprescindible: en 0.9.7, sin esta opción PDFium no se inicializa y se cae.
+    "thread_safe",
+] }
+image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
+windows = { version = "0.101", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_Memory"] }

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Manual de Descomprimidor</title>
+<style>
+:root{color-scheme:light dark;--f:#f6f9f8;--t:#14211e;--s:#4c5e59;--l:#becbc7;--a:#0a6a60}
+@media (prefers-color-scheme:dark){:root{--f:#1a2624;--t:#e5efec;--s:#a3b7b2;--l:#40534f;--a:#62cdbc}}
+body{background:var(--f);color:var(--t);font:17px/1.55 "Segoe UI",sans-serif;max-width:40rem;margin:3rem auto;padding:0 1.25rem}
+h1{font-size:2rem;line-height:1.2;margin:0 0 .5rem}h2{font-size:1.25rem;margin:2.25rem 0 .5rem;color:var(--a)}
+p,li{margin:.45rem 0}ul,ol{padding-left:1.3rem}
+table{border-collapse:collapse;width:100%}td{border-top:1px solid var(--l);padding:.45rem .75rem .45rem 0;vertical-align:top}
+td:first-child{white-space:nowrap}kbd{font:inherit;border:1px solid var(--l);border-radius:4px;padding:0 .35rem}
+.nota{color:var(--s)}
+</style>
+<h1>Manual de Descomprimidor</h1>
+<p>Abre comprimidos y te deja ver lo que hay dentro sin sacarlo a tu equipo.</p>
+
+<h2>Abrir un comprimido</h2>
+<p>Arrástralo a la ventana, pulsa <b>Abrir comprimido…</b> o, en el Explorador, haz clic derecho y elige <b>Abrir con</b> y después <b>Descomprimidor</b>. Admite ZIP, 7z, RAR, TAR, GZ, XZ y ZST. Si pide contraseña, escríbela: no se guarda en el disco.</p>
+<p>Al abrirlo solo ves la lista. Todavía no se ha extraído nada.</p>
+<p>Pulsa <b>Tamaño</b> o <b>Nombre</b>, encima de la lista, para ordenarla; otra vez, para darle la vuelta. También vale en la carpeta segura.</p>
+
+<h2>Dos formas de usarlo</h2>
+<table>
+<tr><td><b>Carpeta segura</b><td>La recomendada. Haz doble clic en un archivo y lo verás dentro de la app, aislado: no puede ejecutar nada, usar Internet ni leer tus carpetas.
+<tr><td><b>Extraer todo…</b><td>Saca los archivos a una carpeta normal. Desde ahí se abren con tus programas, <b>sin protección</b>. La app te avisa si hay programas, nombres engañosos u otros tipos peligrosos.
+</table>
+
+<h2>Comprimidos divididos en fragmentos</h2>
+<p>Pon todos los fragmentos en la misma carpeta y abre cualquiera: la app encuentra los demás. Valen <b>.zip.001</b> y <b>.zip.01</b> (también con 7z, rar, tar…), <b>.z01</b> con su <b>.zip</b>, <b>.part1.rar</b> y <b>.r00</b> con su <b>.rar</b>. Si falta alguno, la app dice cuál. Los que están dentro de otro comprimido hay que extraerlos antes a una carpeta.</p>
+
+<h2>Qué se puede ver aislado</h2>
+<ul>
+<li>PDF, texto (TXT, MD, CSV, JSON, LOG) e imágenes JPG, PNG, GIF, WebP y BMP.</li>
+<li>Vídeo y sonido MP4, MOV, MKV, WebM, MP3, M4A, WAV y FLAC, si tu Windows tiene el códec.</li>
+<li>Comprimidos dentro de comprimidos, hasta tres niveles.</li>
+</ul>
+<p>Lo demás aparece como bloqueado, y al elegirlo se explica por qué. También se bloquea lo que dice ser una cosa y es otra, como un programa disfrazado de foto.</p>
+
+<h2>Sacar o borrar lo guardado</h2>
+<p>En la pestaña <b>Carpeta segura</b>, <b>Exportar…</b> saca una copia a una carpeta normal y <b>Vaciar carpeta segura…</b> lo borra todo. Puedes marcar <b>Vaciarla al cerrar la app</b>.</p>
+<p>Si la app dice que no puede leer el índice de la carpeta segura, otro programa lo está usando: cierra la app y vuelve a abrirla. Si aparecen archivos llamados «recuperado», el índice se estropeó; siguen ahí, pero han perdido su nombre.</p>
+<p>La app nunca usa la red: ni para abrir un comprimido, ni para extraer, ni para sacar una copia. Si está en otro equipo o en la nube sin descargar, cópialo antes a este equipo.</p>
+
+<h2>Teclas útiles</h2>
+<table>
+<tr><td><kbd>Ctrl</kbd> <kbd>O</kbd><td>Abrir un comprimido
+<tr><td>Flechas, <kbd>Espacio</kbd>, <kbd>Intro</kbd><td>Recorrer la lista, marcar y abrir
+<tr><td><kbd>Ctrl</kbd> <kbd>G</kbd><td>Abrir en la carpeta segura
+<tr><td><kbd>Ctrl</kbd> <kbd>E</kbd><td>Extraer o exportar
+<tr><td><kbd>F11</kbd>, <kbd>Ctrl</kbd> <kbd>W</kbd><td>Pantalla completa y cerrar el visor
+</table>
+<p class="nota">El botón <b>Teclas</b> de la app enseña todas.</p>
+
+<h2>Si algo no va</h2>
+<ul>
+<li><b>«Windows protegió su PC» al instalar.</b> Sale porque el instalador no lleva una firma digital, que es de pago. Continúa solo si el archivo te ha llegado de quien lo hizo.</li>
+<li><b>«No se pudo aislar».</b> La app no abre nada si la protección no funciona. Reinicia Windows y, si sigue igual, vuelve a instalarla.</li>
+<li><b>Un vídeo solo se oye.</b> Falta el códec en tu Windows. La app no descarga nada.</li>
+<li><b>Una imagen o un PDF sale a medias.</b> El archivo está dañado.</li>
+</ul>
+
+<h2>Lo que no hace</h2>
+<p>No crea comprimidos, no edita archivos, no abre documentos de Office y no es un antivirus: no te dice si un archivo es malicioso, evita que pueda hacer daño mientras lo miras. Ninguna protección es perfecta, así que mantén Windows actualizado.</p>
+
+<h2>Quitarlo</h2>
+<p>En <b>Configuración &gt; Aplicaciones &gt; Aplicaciones instaladas</b>, busca Descomprimidor y pulsa <b>Desinstalar</b>. Si queda algo en la carpeta segura, te pregunta antes de borrarlo.</p>
+</html>

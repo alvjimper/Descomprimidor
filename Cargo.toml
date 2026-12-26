@@ -1,0 +1,31 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["terceros"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
+
+[workspace.dependencies]
+protocolo = { path = "crates/protocolo" }
+aislamiento = { path = "crates/aislamiento" }
+politica = { path = "crates/politica" }
+operaciones = { path = "crates/operaciones" }
+
+# Copias con cambios de seguridad: véase ORIGEN.md en cada una.
+[patch.crates-io]
+lzma-rust2 = { path = "terceros/lzma-rust2" }
+memmap2 = { path = "terceros/memmap2" }
+
+[profile.release]
+debug = 1
+lto = "fat"
+codegen-units = 1

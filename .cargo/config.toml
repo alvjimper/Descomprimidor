@@ -1,0 +1,13 @@
+# Solo se aceptan librerías publicadas hace al menos 14 días.
+[registry]
+global-min-publish-age = "14 days"
+
+# Protecciones de Windows contra el desvío de la ejecución (CFG y pila protegida por el
+# procesador), y las DLL del sistema se cargan solo de System32, nunca de la carpeta del
+# programa: en Descargas podría haber una falsa.
+[target.x86_64-pc-windows-msvc]
+rustflags = [
+    "-Ccontrol-flow-guard=yes",
+    "-Clink-arg=/CETCOMPAT",
+    "-Clink-arg=/DEPENDENTLOADFLAG:0x800",
+]

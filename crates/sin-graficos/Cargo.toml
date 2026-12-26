@@ -1,0 +1,12 @@
+[package]
+name = "sin-graficos"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "NOGDI"
+crate-type = ["cdylib"]
