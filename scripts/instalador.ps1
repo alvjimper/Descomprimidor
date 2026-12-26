@@ -4,7 +4,10 @@ $ErrorActionPreference = 'Stop'
 $raiz = Split-Path $PSScriptRoot
 $cargo = Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe'
 $compilado = Join-Path $raiz $(if ($Rapido) { 'target\rapido' } else { 'target' })
-$mas = if ($Rapido) { '--config', 'profile.release.lto=false', '--config', 'profile.release.codegen-units=16' }
+$mas = @(if ($Rapido) { '--config', 'profile.release.lto=false', '--config', 'profile.release.codegen-units=16' })
+# Los programas no guardan las rutas de este ordenador, que llevan el nombre de usuario.
+$librerias = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+$mas += '--config', "target.x86_64-pc-windows-msvc.rustflags=['''--remap-path-prefix=$librerias=cargo''','''--remap-path-prefix=$raiz=app''']"
 $paquete = Join-Path $raiz 'target\paquete'
 if (Test-Path $paquete) { Remove-Item $paquete -Recurse -Force }
 New-Item -ItemType Directory $paquete | Out-Null

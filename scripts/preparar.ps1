@@ -8,7 +8,10 @@ $raiz = Split-Path $PSScriptRoot
 $dist = Join-Path $raiz 'dist'
 $cargo = Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe'
 $compilado = Join-Path $raiz $(if ($Rapido) { 'target\rapido' } else { 'target' })
-$mas = if ($Rapido) { '--config', 'profile.release.lto=false', '--config', 'profile.release.codegen-units=16' }
+$mas = @(if ($Rapido) { '--config', 'profile.release.lto=false', '--config', 'profile.release.codegen-units=16' })
+# Los programas no guardan las rutas de este ordenador, que llevan el nombre de usuario.
+$librerias = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+$mas += '--config', "target.x86_64-pc-windows-msvc.rustflags=['''--remap-path-prefix=$librerias=cargo''','''--remap-path-prefix=$raiz=app''']"
 & $cargo build --release --workspace --locked --manifest-path (Join-Path $raiz 'Cargo.toml') --target-dir $compilado @mas
 if ($LASTEXITCODE) { throw 'No se pudo compilar' }
 
