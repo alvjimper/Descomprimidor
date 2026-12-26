@@ -174,7 +174,10 @@ const EJECUTABLES: &[&str] = &[
 const DOCUMENTOS: &[&str] = &[
     "avi", "bmp", "csv", "doc", "docx", "flac", "gif", "htm", "html", "jpeg", "jpg", "json", "log",
     "md", "mkv", "mov", "mp3", "mp4", "odt", "pdf", "png", "ppt", "pptx", "rar", "rtf", "svg",
-    "txt", "wav", "webm", "webp", "xls", "xlsx", "xml", "zip", "7z",
+    "txt", "wav", "webm", "webp", "xls", "xlsx", "xml", "zip", "7z", "3gp", "aac", "arw", "avif",
+    "cr2", "cr3", "dds", "divx", "dng", "heic", "heif", "ico", "jfif", "jxl", "m2ts", "m4a", "m4v",
+    "mpeg", "mpg", "mts", "nef", "ogg", "opus", "orf", "raf", "rw2", "tif", "tiff", "ts", "vob",
+    "wma", "wmv",
 ];
 
 fn esta(lista: &[&str], ext: &str) -> bool {

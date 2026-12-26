@@ -9,13 +9,4 @@ workspace = true
 
 [dependencies]
 protocolo.workspace = true
-windows-core = "0.101"
-windows = { version = "0.101", features = [
-    "Win32_Foundation",
-    "Win32_Media_Audio",
-    "Win32_Media_MediaFoundation",
-    "Win32_System_Com",
-    "Win32_System_Com_StructuredStorage",
-    "Win32_System_Memory",
-    "Win32_System_Variant",
-] }
+windows = { version = "0.101", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_Memory"] }

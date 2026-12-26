@@ -19,6 +19,10 @@ impl Lienzo {
         self.0.get_mut(..n)
     }
 
+    pub fn todo(&mut self) -> &mut [u8] {
+        self.0
+    }
+
     /// Zona exacta para una imagen BGRA de esas medidas, si cabe.
     pub fn imagen(&mut self, ancho: u32, alto: u32) -> Option<&mut [u8]> {
         let bytes = bytes_imagen(ancho, alto, self.0.len())?;

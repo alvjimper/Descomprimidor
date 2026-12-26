@@ -15,7 +15,7 @@ pub enum Tipo {
     Webp,
     Bmp,
     Texto,
-    /// MP4, M4A, M4V y MOV.
+    /// MP4, M4A, M4V, MOV y 3GP.
     Mp4,
     /// MKV y WebM.
     Matroska,
@@ -24,6 +24,27 @@ pub enum Tipo {
     Flac,
     /// Se abre en la propia app, contando un nivel más.
     Comprimido,
+    // El índice de la carpeta segura guarda la posición: los nuevos van siempre al final.
+    Avi,
+    /// WMV, WMA y ASF.
+    Asf,
+    /// MPEG-1 y MPEG-2: MPG y VOB.
+    Mpeg,
+    /// Vídeo de cámaras y televisión: TS, MTS y M2TS.
+    Ts,
+    Ogg,
+    Aac,
+    Tiff,
+    Ico,
+    /// PBM, PGM y PPM.
+    Pnm,
+    Dds,
+    /// HEIC y AVIF.
+    Heif,
+    /// JPEG XL.
+    Jxl,
+    /// Fotos sin revelar de cámaras.
+    Raw,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,6 +77,19 @@ impl fmt::Display for Tipo {
             Self::Wav => "audio WAV",
             Self::Flac => "audio FLAC",
             Self::Comprimido => "archivo comprimido",
+            Self::Avi => "vídeo AVI",
+            Self::Asf => "vídeo o audio de Windows Media",
+            Self::Mpeg => "vídeo MPEG",
+            Self::Ts => "vídeo TS",
+            Self::Ogg => "audio OGG u OPUS",
+            Self::Aac => "audio AAC",
+            Self::Tiff => "imagen TIFF",
+            Self::Ico => "icono",
+            Self::Pnm => "imagen PNM",
+            Self::Dds => "imagen DDS",
+            Self::Heif => "imagen HEIC o AVIF",
+            Self::Jxl => "imagen JPEG XL",
+            Self::Raw => "foto RAW de cámara",
         })
     }
 }
@@ -88,17 +122,31 @@ pub fn por_nombre(partes: &[String], avisos: &[Aviso]) -> Result<Tipo, Bloqueo> 
         .map_or(String::new(), |(_, e)| e.to_lowercase());
     Ok(match ext.as_str() {
         "pdf" => Tipo::Pdf,
-        "jpg" | "jpeg" => Tipo::Jpg,
+        "jpg" | "jpeg" | "jpe" | "jfif" => Tipo::Jpg,
         "png" => Tipo::Png,
         "gif" => Tipo::Gif,
         "webp" => Tipo::Webp,
-        "bmp" => Tipo::Bmp,
+        "bmp" | "dib" => Tipo::Bmp,
         "txt" | "md" | "csv" | "json" | "log" => Tipo::Texto,
-        "mp4" | "m4v" | "m4a" | "mov" => Tipo::Mp4,
-        "mkv" | "webm" => Tipo::Matroska,
+        "mp4" | "m4v" | "m4a" | "m4b" | "mov" | "qt" | "3gp" | "3gpp" | "3g2" => Tipo::Mp4,
+        "mkv" | "webm" | "mka" | "weba" => Tipo::Matroska,
         "mp3" => Tipo::Mp3,
         "wav" => Tipo::Wav,
         "flac" => Tipo::Flac,
+        "avi" | "divx" => Tipo::Avi,
+        "wmv" | "wma" | "asf" => Tipo::Asf,
+        "mpg" | "mpeg" | "mpe" | "m1v" | "m2v" | "vob" => Tipo::Mpeg,
+        "ts" | "mts" | "m2ts" | "m2t" => Tipo::Ts,
+        "ogg" | "oga" | "opus" => Tipo::Ogg,
+        "aac" => Tipo::Aac,
+        "tif" | "tiff" => Tipo::Tiff,
+        "ico" => Tipo::Ico,
+        "pbm" | "pgm" | "ppm" | "pnm" => Tipo::Pnm,
+        "dds" => Tipo::Dds,
+        "heic" | "heif" | "hif" | "avif" => Tipo::Heif,
+        "jxl" => Tipo::Jxl,
+        "dng" | "cr2" | "cr3" | "nef" | "nrw" | "arw" | "sr2" | "orf" | "rw2" | "raf" | "pef"
+        | "srw" => Tipo::Raw,
         "zip" | "7z" | "rar" | "tar" | "gz" | "tgz" | "xz" | "txz" | "zst" => Tipo::Comprimido,
         _ => {
             // El mensaje no debe servir para colar un texto larguísimo.
@@ -125,9 +173,22 @@ fn firma(c: &[u8]) -> Option<(Option<Tipo>, &'static str)> {
         si(Tipo::Webp, "una imagen WebP")
     } else if en(0, b"RIFF") && en(8, b"WAVE") {
         si(Tipo::Wav, "audio WAV")
+    } else if en(0, b"RIFF") && en(8, b"AVI ") {
+        si(Tipo::Avi, "un vídeo AVI")
     } else if en(0, b"BM") && en(6, &[0; 4]) {
         si(Tipo::Bmp, "una imagen BMP")
-    } else if en(4, b"ftyp") {
+    } else if en(4, b"ftypcrx ") {
+        si(Tipo::Raw, "una foto RAW")
+    } else if en(4, b"ftyp")
+        && [b"heic", b"heix", b"heim", b"heis", b"mif1", b"avif"]
+            .iter()
+            .any(|m| en(8, *m))
+    {
+        si(Tipo::Heif, "una imagen HEIC o AVIF")
+    } else if en(4, b"ftyp")
+        // Los MOV antiguos empiezan directamente por uno de estos bloques.
+        || (c.first() == Some(&0) && [b"moov", b"mdat", b"wide", b"free", b"skip"].iter().any(|m| en(4, *m)))
+    {
         si(Tipo::Mp4, "un MP4")
     } else if en(0, b"\x1A\x45\xDF\xA3") {
         si(Tipo::Matroska, "un MKV o WebM")
@@ -135,6 +196,36 @@ fn firma(c: &[u8]) -> Option<(Option<Tipo>, &'static str)> {
         si(Tipo::Flac, "audio FLAC")
     } else if en(0, b"ID3") || cuadro_mp3(c) {
         si(Tipo::Mp3, "audio MP3")
+    } else if matches!(c, [0xFF, b, d, ..] if b & 0xF6 == 0xF0 && d & 0x3C <= 0x30) {
+        si(Tipo::Aac, "audio AAC")
+    } else if en(0, b"OggS\0") {
+        si(Tipo::Ogg, "audio OGG")
+    } else if en(
+        0,
+        b"\x30\x26\xB2\x75\x8E\x66\xCF\x11\xA6\xD9\x00\xAA\x00\x62\xCE\x6C",
+    ) {
+        si(Tipo::Asf, "vídeo o audio de Windows Media")
+    } else if en(0, b"\0\0\x01\xBA") || en(0, b"\0\0\x01\xB3") {
+        si(Tipo::Mpeg, "un vídeo MPEG")
+    } else if (0..3).all(|i| en(i * 188, b"G")) || (0..3).all(|i| en(4 + i * 192, b"G")) {
+        si(Tipo::Ts, "un vídeo TS")
+    } else if en(0, b"II*\0") || en(0, b"MM\0*") {
+        si(Tipo::Tiff, "una imagen TIFF o RAW")
+    } else if en(0, b"IIRO")
+        || en(0, b"IIRS")
+        || en(0, b"MMOR")
+        || en(0, b"IIU\0")
+        || en(0, b"FUJIFILMCCD-RAW ")
+    {
+        si(Tipo::Raw, "una foto RAW")
+    } else if en(0, b"\xFF\x0A") || en(0, b"\0\0\0\x0CJXL \r\n\x87\n") {
+        si(Tipo::Jxl, "una imagen JPEG XL")
+    } else if en(0, b"DDS |\0\0\0") {
+        si(Tipo::Dds, "una imagen DDS")
+    } else if en(0, b"\0\0\x01\0") && c.get(4).is_some_and(|n| *n > 0) && en(5, b"\0") {
+        si(Tipo::Ico, "un icono")
+    } else if matches!(c, [b'P', b'1'..=b'6', b' ' | b'\n' | b'\r' | b'\t', ..]) {
+        si(Tipo::Pnm, "una imagen PNM")
     } else if [
         &b"PK\x03\x04"[..],
         b"PK\x05\x06",
@@ -192,6 +283,9 @@ pub fn confirmar(tipo: Tipo, cabecera: &[u8]) -> Result<(), Bloqueo> {
     let distinto = |es| Err(Bloqueo::ContenidoDistinto { dice: tipo, es });
     match firma(cabecera) {
         Some((Some(t), _)) if t == tipo => Ok(()),
+        // Casi todas las cámaras guardan sus RAW como TIFF, y un AAC puede llevar etiquetas.
+        Some((Some(Tipo::Tiff), _)) if tipo == Tipo::Raw => Ok(()),
+        Some((Some(Tipo::Mp3), _)) if tipo == Tipo::Aac && cabecera.starts_with(b"ID3") => Ok(()),
         // «MZ», «BM» o «ID3» también pueden ser el principio de un texto.
         Some((_, es)) if tipo == Tipo::Texto => {
             if parece_texto(cabecera) && !cabecera.starts_with(b"%PDF-") {
@@ -276,6 +370,16 @@ mod pruebas {
         }
         assert_eq!(tipo("Informe.PDF"), Ok(Tipo::Pdf));
         assert_eq!(tipo("x.tar.gz"), Ok(Tipo::Comprimido));
+        assert_eq!(tipo("Boda.AVI"), Ok(Tipo::Avi));
+        assert_eq!(tipo("IMG_0001.heic"), Ok(Tipo::Heif));
+        assert!(tipo("Boda.avi.exe").is_err());
+        assert!(tipo("IMG_0001.heic.scr").is_err());
+        // Pueden pedir direcciones o ejecutar órdenes.
+        for n in [
+            "a.asx", "a.wax", "a.wvx", "a.m3u", "a.pls", "a.smi", "a.nsc", "a.swf",
+        ] {
+            assert!(tipo(n).is_err(), "{n}");
+        }
     }
 
     #[test]
@@ -286,6 +390,15 @@ mod pruebas {
         assert!(confirmar(Tipo::Texto, b"\xFF\xFEh\0o\0").is_ok());
         assert!(confirmar(Tipo::Texto, b"").is_ok());
         assert!(confirmar(Tipo::Mp3, b"\xFF\xFB\x90\x00").is_ok());
+        assert!(confirmar(Tipo::Aac, b"\xFF\xF1\x50\x80").is_ok());
+        assert!(confirmar(Tipo::Raw, b"II*\0\x08").is_ok());
+        assert!(confirmar(Tipo::Mp4, b"\0\0\0\x08wide").is_ok());
+        assert!(confirmar(Tipo::Texto, b"P1 es la primera pregunta").is_ok());
+        // El índice de la carpeta segura guarda estas posiciones: no pueden cambiar.
+        assert_eq!(
+            (Tipo::Pdf as u8, Tipo::Comprimido as u8, Tipo::Raw as u8),
+            (0, 12, 25)
+        );
         for (t, c) in [
             (Tipo::Pdf, &b"MZ\x90\0"[..]),
             (Tipo::Pdf, b"MZ%PDF-1.7"),
@@ -294,6 +407,12 @@ mod pruebas {
             (Tipo::Texto, b"MZ\x90\0\x03"),
             (Tipo::Texto, b"hola\0"),
             (Tipo::Jpg, b"<svg>"),
+            (Tipo::Avi, b"MZ\x90\0"),
+            (Tipo::Avi, b"RIFF\0\0\0\0WAVE"),
+            (Tipo::Ts, b"export const a = 1;"),
+            (Tipo::Mp4, b"\0\0\0\x18ftypheic"),
+            (Tipo::Heif, b"\0\0\0\x18ftypisom"),
+            (Tipo::Tiff, b"IIU\0"),
         ] {
             assert!(confirmar(t, c).is_err(), "{t:?} {c:?}");
         }

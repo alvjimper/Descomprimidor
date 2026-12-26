@@ -7,6 +7,7 @@ mod accesos;
 mod imagen;
 mod letras;
 mod pdf;
+mod raw;
 mod texto;
 
 use protocolo::{Fallo, Motor, Orden};
@@ -42,7 +43,9 @@ fn atender() -> Resultado<()> {
         Motor::Pdf => pdf::atender(archivo, clave.as_ref(), &mut lienzo),
         Motor::Imagen => imagen::atender(archivo, &mut lienzo),
         Motor::Texto => texto::atender(archivo, &mut lienzo),
-        Motor::Video => Err(Fallo::OrdenInvalida),
+        Motor::Raw => imagen::ensenar(raw::vista_previa(archivo)?, &mut lienzo),
+        // Los atiende `visor`.
+        Motor::Video | Motor::Sonido | Motor::Foto => Err(Fallo::OrdenInvalida),
     }
 }
 

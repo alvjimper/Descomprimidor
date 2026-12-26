@@ -23,6 +23,10 @@ foreach ($p in 'visor', 'visor-simple', 'extractor', 'descomprimir', 'Descomprim
     $exe = Join-Path $compilado "release\$p.exe"
     Copy-Item $exe $dist -Force
 }
+$medios = Join-Path $raiz 'terceros\medios\medios.dll'
+$esperado = (Select-String -Path (Join-Path $raiz 'terceros\medios\ORIGEN.md') -Pattern 'medios\.dll: ([0-9a-f]{64})').Matches[0].Groups[1].Value
+if ((Get-FileHash $medios -Algorithm SHA256).Hash -ne $esperado) { throw 'medios.dll no coincide con su huella' }
+Copy-Item $medios $dist -Force
 $dll = Join-Path $raiz 'terceros\pdfium\pdfium.dll'
 $esperado = (Select-String -Path (Join-Path $raiz 'terceros\pdfium\ORIGEN.md') -Pattern 'pdfium\.dll: ([0-9a-f]{64})').Matches[0].Groups[1].Value
 if ((Get-FileHash $dll -Algorithm SHA256).Hash -ne $esperado) { throw 'pdfium.dll no coincide con su huella' }

@@ -1,8 +1,7 @@
 //! Conversación con un visor enjaulado. Cada archivo tiene el suyo, y todo lo que
 //! responde se comprueba antes de usarlo.
-use aislamiento::{
-    Config, ErrorJaula, Jaula, MemoriaCompartida, PERMISOS_DE_MEDIOS, lanzar, mitigacion,
-};
+use crate::sonido::{Mando, Sonido};
+use aislamiento::{Config, ErrorJaula, Jaula, MemoriaCompartida, lanzar};
 use politica::{Tipo, texto_visible};
 use protocolo::extractor::Secreto;
 use protocolo::*;
@@ -14,6 +13,7 @@ use std::time::Duration;
 
 /// Suficiente para una imagen de 4096 × 4096.
 const CAPACIDAD: u32 = 64 << 20;
+const CAPACIDAD_SONIDO: u32 = 8 << 20;
 const ESPERA: Duration = Duration::from_secs(10);
 const DIA_MS: u64 = 24 * 3600 * 1000;
 
@@ -28,26 +28,34 @@ pub enum ErrorVista {
 impl fmt::Display for ErrorVista {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Aislamiento(e) => write!(f, "no se pudo aislar el visor, así que no se abre: {e}"),
-            Self::Caido(q) => write!(f, "el visor aislado {q}; el resto de la app no se ve afectado"),
+            Self::Aislamiento(e) => {
+                write!(f, "no se pudo aislar el visor, así que no se abre: {e}")
+            }
+            Self::Caido(q) => write!(
+                f,
+                "el visor aislado {q}; el resto de la app no se ve afectado"
+            ),
             Self::SinVisor => f.write_str("este tipo de archivo no se ve en el visor"),
             Self::Fallo(q) => f.write_str(match q {
                 Fallo::OrdenInvalida => "error interno del visor",
-                Fallo::MotorNoDisponible => "no se pudo preparar el visor para este tipo de archivo",
-                Fallo::ArchivoNoValido => "el archivo está dañado o no es válido",
-                Fallo::FaltaCodec => {
-                    "tu Windows no tiene el códec necesario para reproducirlo; la app no lo descarga"
+                Fallo::MotorNoDisponible => {
+                    "no se pudo preparar el visor para este tipo de archivo"
                 }
+                Fallo::ArchivoNoValido => "el archivo está dañado o no es válido",
+                Fallo::FaltaCodec => "está guardado con un códec que este visor no conoce",
                 Fallo::ImagenDemasiadoGrande => "la imagen es demasiado grande",
                 Fallo::ConClave => "el PDF está protegido con contraseña",
                 Fallo::ClaveIncorrecta => "la contraseña no es correcta",
                 Fallo::SinSalidaDeAudio => "este equipo no tiene una salida de sonido disponible",
+                Fallo::SinVistaPrevia => {
+                    "esta foto RAW no lleva dentro una vista previa que enseñar"
+                }
             }),
         }
     }
 }
 impl std::error::Error for ErrorVista {}
-type Resultado<T> = Result<T, ErrorVista>;
+pub(crate) type Resultado<T> = Result<T, ErrorVista>;
 
 const RARA: ErrorVista = ErrorVista::Caido("dio una respuesta no válida y se ha cerrado");
 
@@ -66,18 +74,25 @@ pub struct Trozo {
     pub siguiente: Option<u64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct EstadoMedios {
     pub posicion_ms: u64,
     pub reproduciendo: bool,
     pub fin: bool,
 }
 
-pub struct Vista {
+/// Un proceso aislado con un archivo abierto.
+pub(crate) struct Visor {
     jaula: Jaula,
     entrada: File,
     respuestas: Receiver<io::Result<Respuesta>>,
-    memoria: MemoriaCompartida,
+    pub memoria: MemoriaCompartida,
+}
+
+pub struct Vista {
+    visor: Visor,
+    /// El sonido se descomprime en otro proceso aislado.
+    sonido: Option<Sonido>,
     pub tipo: Tipo,
     pub paginas: u32,
     /// Presente en vídeo, audio e imágenes animadas.
@@ -87,101 +102,63 @@ pub struct Vista {
 impl Vista {
     /// `archivo` se presta solo para leer.
     pub fn abrir(archivo: &File, tipo: Tipo, clave: Option<Secreto>) -> Resultado<Self> {
-        let (motor, exe) = match tipo {
-            Tipo::Pdf => (Motor::Pdf, "visor-simple.exe"),
-            Tipo::Mp4 | Tipo::Matroska | Tipo::Mp3 | Tipo::Wav | Tipo::Flac => {
-                (Motor::Video, "visor.exe")
-            }
-            Tipo::Jpg | Tipo::Png | Tipo::Gif | Tipo::Webp | Tipo::Bmp => {
-                (Motor::Imagen, "visor-simple.exe")
-            }
-            Tipo::Texto => (Motor::Texto, "visor-simple.exe"),
+        let motor = match tipo {
+            Tipo::Pdf => Motor::Pdf,
+            Tipo::Mp4
+            | Tipo::Matroska
+            | Tipo::Mp3
+            | Tipo::Wav
+            | Tipo::Flac
+            | Tipo::Avi
+            | Tipo::Asf
+            | Tipo::Mpeg
+            | Tipo::Ts
+            | Tipo::Ogg
+            | Tipo::Aac => Motor::Video,
+            Tipo::Heif => Motor::Foto,
+            Tipo::Raw => Motor::Raw,
+            Tipo::Jpg
+            | Tipo::Png
+            | Tipo::Gif
+            | Tipo::Webp
+            | Tipo::Bmp
+            | Tipo::Tiff
+            | Tipo::Ico
+            | Tipo::Pnm
+            | Tipo::Jxl
+            | Tipo::Dds => Motor::Imagen,
+            Tipo::Texto => Motor::Texto,
             Tipo::Comprimido => return Err(ErrorVista::SinVisor),
         };
-        let programa = std::env::current_exe()
-            .map_err(|_| ErrorVista::SinVisor)?
-            .with_file_name(exe);
-        let mut cfg = Config::nueva(&programa, &[]);
-        // Un vídeo 8K guarda muchas imágenes a la vez para descomprimir las siguientes.
-        if motor == Motor::Video {
-            cfg.memoria_max = 2 << 30;
-            cfg.permisos = PERMISOS_DE_MEDIOS;
-        } else {
-            cfg.extra = mitigacion::SIN_WIN32K;
-        }
-        let preparar = |e: windows::core::Error| {
-            ErrorVista::Aislamiento(ErrorJaula::Preparar("memoria compartida", e))
-        };
-        let memoria = MemoriaCompartida::crear(CAPACIDAD).map_err(preparar)?;
-        let mut jaula = lanzar(&cfg).map_err(ErrorVista::Aislamiento)?;
-        let (Some(entrada), Some(mut salida)) = (jaula.entrada.take(), jaula.salida.take()) else {
-            return Err(RARA);
-        };
-        // Un visor atacado podría callarse: se lee en otro hilo y se espera con límite.
-        let (tx, respuestas) = sync_channel(1);
-        std::thread::spawn(move || {
-            loop {
-                let r = recibir::<Respuesta>(&mut salida);
-                let fin = r.is_err();
-                if tx.send(r).is_err() || fin {
-                    break;
-                }
+        let (visor, (paginas, mut medios)) = Visor::abrir(archivo, motor, clave)?;
+        let mut sonido = None;
+        if let Some(m) = &mut medios
+            && m.audio == Audio::Si
+            && motor == Motor::Video
+        {
+            match Sonido::abrir(archivo) {
+                Ok(s) => sonido = Some(s),
+                Err(e) if !m.video => return Err(e),
+                // Un vídeo se puede ver sin oírlo.
+                Err(ErrorVista::Fallo(Fallo::SinSalidaDeAudio)) => m.audio = Audio::SinSalida,
+                Err(ErrorVista::Fallo(_)) => m.audio = Audio::FaltaCodec,
+                Err(e) => return Err(e),
             }
-        });
-        let orden = Orden::Abrir {
-            motor,
-            archivo: jaula
-                .prestar_lectura(archivo)
-                .map_err(ErrorVista::Aislamiento)?,
-            memoria: jaula
-                .prestar_memoria(&memoria)
-                .map_err(ErrorVista::Aislamiento)?,
-            capacidad: CAPACIDAD,
-            clave,
-        };
-        let mut v = Self {
-            jaula,
-            entrada,
-            respuestas,
-            memoria,
+        }
+        Ok(Self {
+            visor,
+            sonido,
             tipo,
-            paginas: 0,
-            medios: None,
-        };
-        match v.pedir(&orden)? {
-            Respuesta::Listo { paginas, medios }
-                if paginas > 0 && medios.is_none_or(|m| m.duracion_ms <= DIA_MS * 365) =>
-            {
-                (v.paginas, v.medios) = (paginas, medios);
-                Ok(v)
-            }
-            _ => Err(v.rara()),
-        }
+            paginas,
+            medios,
+        })
     }
 
     fn rara(&self) -> ErrorVista {
-        self.jaula.terminar();
-        RARA
+        self.visor.rara()
     }
-
     fn pedir(&mut self, orden: &Orden) -> Resultado<Respuesta> {
-        // Una respuesta que nadie pidió delata a un visor manipulado.
-        if let Ok(Ok(_)) = self.respuestas.try_recv() {
-            return Err(self.rara());
-        }
-        if enviar(&mut self.entrada, orden).is_err() {
-            return Err(ErrorVista::Caido("se cerró"));
-        }
-        match self.respuestas.recv_timeout(ESPERA) {
-            Ok(Ok(Respuesta::Error { fallo, .. })) => Err(ErrorVista::Fallo(fallo)),
-            Ok(Ok(r)) => Ok(r),
-            Ok(Err(e)) if e.kind() == io::ErrorKind::InvalidData => Err(self.rara()),
-            Ok(Err(_)) => Err(ErrorVista::Caido("se cerró")),
-            Err(_) => {
-                self.jaula.terminar();
-                Err(ErrorVista::Caido("no respondía y se ha cerrado"))
-            }
-        }
+        self.visor.pedir(orden)
     }
 
     fn imagen(&mut self, orden: &Orden) -> Resultado<Option<Imagen>> {
@@ -191,8 +168,8 @@ impl Vista {
                 alto,
                 tiempo_ms,
             } => {
-                let bytes = bytes_imagen(ancho, alto, self.memoria.capacidad());
-                let Some(mut rgba) = bytes.and_then(|b| self.memoria.copiar(b)) else {
+                let bytes = bytes_imagen(ancho, alto, self.visor.memoria.capacidad());
+                let Some(mut rgba) = bytes.and_then(|b| self.visor.memoria.copiar(b)) else {
                     return Err(self.rara());
                 };
                 for p in rgba.as_chunks_mut::<4>().0 {
@@ -259,7 +236,7 @@ impl Vista {
         else {
             return Err(self.rara());
         };
-        let datos = self.memoria.copiar(bytes as usize);
+        let datos = self.visor.memoria.copiar(bytes as usize);
         match datos.map(String::from_utf8) {
             Some(Ok(t)) if fin || siguiente > desde => Ok(Trozo {
                 texto: texto_visible(&t),
@@ -269,41 +246,136 @@ impl Vista {
         }
     }
 
-    fn medios(&mut self, orden: &Orden) -> Resultado<EstadoMedios> {
-        match self.pedir(orden)? {
-            Respuesta::Estado {
-                posicion_ms,
-                reproduciendo,
-                fin,
-            } if posicion_ms <= DIA_MS * 365 => Ok(EstadoMedios {
-                posicion_ms,
-                reproduciendo,
-                fin,
-            }),
-            _ => Err(self.rara()),
+    /// Sin sonido, el ritmo lo marca quien llama.
+    fn sonar(&mut self, m: Mando) -> Resultado<EstadoMedios> {
+        match &mut self.sonido {
+            Some(s) => s.mandar(m),
+            None => Ok(EstadoMedios::default()),
         }
     }
     pub fn reproducir(&mut self) -> Resultado<EstadoMedios> {
-        self.medios(&Orden::Reproducir)
+        self.sonar(Mando::Reproducir)
     }
     pub fn pausar(&mut self) -> Resultado<EstadoMedios> {
-        self.medios(&Orden::Pausar)
+        self.sonar(Mando::Pausar)
     }
     pub fn ir(&mut self, ms: u64) -> Resultado<EstadoMedios> {
-        self.medios(&Orden::Ir { ms })
+        if self.medios.is_some_and(|m| m.video)
+            && !matches!(self.pedir(&Orden::Ir { ms })?, Respuesta::Hecho)
+        {
+            return Err(self.rara());
+        }
+        self.sonar(Mando::Ir(ms))
     }
     pub fn volumen(&mut self, por_cien: u8) -> Resultado<EstadoMedios> {
-        self.medios(&Orden::Volumen {
-            por_cien: por_cien.min(100),
-        })
+        self.sonar(Mando::Volumen(f32::from(por_cien.min(100)) / 100.0))
     }
     /// Posición del sonido, para que las imágenes vayan a su ritmo.
     pub fn estado(&mut self) -> Resultado<EstadoMedios> {
-        self.medios(&Orden::Estado)
+        match &self.sonido {
+            Some(s) => s.estado(),
+            None => Ok(EstadoMedios::default()),
+        }
     }
 
     /// Solo para pruebas: cierra el visor de golpe.
     pub fn matar(&self) {
+        self.visor.jaula.terminar();
+    }
+}
+
+impl Visor {
+    /// `archivo` se presta solo para leer. Devuelve también lo que dice que contiene.
+    pub fn abrir(
+        archivo: &File,
+        motor: Motor,
+        clave: Option<Secreto>,
+    ) -> Resultado<(Self, (u32, Option<Medios>))> {
+        let exe = match motor {
+            Motor::Video | Motor::Sonido | Motor::Foto => "visor.exe",
+            Motor::Pdf | Motor::Imagen | Motor::Raw | Motor::Texto => "visor-simple.exe",
+        };
+        let programa = std::env::current_exe()
+            .map_err(|_| ErrorVista::SinVisor)?
+            .with_file_name(exe);
+        let mut cfg = Config::nueva(&programa, &[]);
+        // Un vídeo 8K guarda muchas imágenes a la vez para descomprimir las siguientes.
+        if matches!(motor, Motor::Video | Motor::Foto) {
+            cfg.memoria_max = 2 << 30;
+        }
+        let capacidad = if motor == Motor::Sonido {
+            CAPACIDAD_SONIDO
+        } else {
+            CAPACIDAD
+        };
+        let preparar = |e: windows::core::Error| {
+            ErrorVista::Aislamiento(ErrorJaula::Preparar("memoria compartida", e))
+        };
+        let memoria = MemoriaCompartida::crear(capacidad).map_err(preparar)?;
+        let mut jaula = lanzar(&cfg).map_err(ErrorVista::Aislamiento)?;
+        let (Some(entrada), Some(mut salida)) = (jaula.entrada.take(), jaula.salida.take()) else {
+            return Err(RARA);
+        };
+        // Un visor atacado podría callarse: se lee en otro hilo y se espera con límite.
+        let (tx, respuestas) = sync_channel(1);
+        std::thread::spawn(move || {
+            loop {
+                let r = recibir::<Respuesta>(&mut salida);
+                let fin = r.is_err();
+                if tx.send(r).is_err() || fin {
+                    break;
+                }
+            }
+        });
+        let orden = Orden::Abrir {
+            motor,
+            archivo: jaula
+                .prestar_lectura(archivo)
+                .map_err(ErrorVista::Aislamiento)?,
+            memoria: jaula
+                .prestar_memoria(&memoria)
+                .map_err(ErrorVista::Aislamiento)?,
+            capacidad,
+            clave,
+        };
+        let mut v = Self {
+            jaula,
+            entrada,
+            respuestas,
+            memoria,
+        };
+        match v.pedir(&orden)? {
+            Respuesta::Listo { paginas, medios }
+                if paginas > 0 && medios.is_none_or(|m| m.duracion_ms <= DIA_MS * 365) =>
+            {
+                Ok((v, (paginas, medios)))
+            }
+            _ => Err(v.rara()),
+        }
+    }
+
+    pub fn rara(&self) -> ErrorVista {
         self.jaula.terminar();
+        RARA
+    }
+
+    pub fn pedir(&mut self, orden: &Orden) -> Resultado<Respuesta> {
+        // Una respuesta que nadie pidió delata a un visor manipulado.
+        if let Ok(Ok(_)) = self.respuestas.try_recv() {
+            return Err(self.rara());
+        }
+        if enviar(&mut self.entrada, orden).is_err() {
+            return Err(ErrorVista::Caido("se cerró"));
+        }
+        match self.respuestas.recv_timeout(ESPERA) {
+            Ok(Ok(Respuesta::Error { fallo, .. })) => Err(ErrorVista::Fallo(fallo)),
+            Ok(Ok(r)) => Ok(r),
+            Ok(Err(e)) if e.kind() == io::ErrorKind::InvalidData => Err(self.rara()),
+            Ok(Err(_)) => Err(ErrorVista::Caido("se cerró")),
+            Err(_) => {
+                self.jaula.terminar();
+                Err(ErrorVista::Caido("no respondía y se ha cerrado"))
+            }
+        }
     }
 }

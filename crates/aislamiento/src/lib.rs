@@ -11,9 +11,7 @@ mod propio;
 
 #[cfg(feature = "fallos-de-prueba")]
 pub use jaula::FalloProvocado;
-pub use jaula::{
-    Config, ErrorJaula, Jaula, MITIGACIONES, MITIGACIONES_2, PERMISOS_DE_MEDIOS, lanzar,
-};
+pub use jaula::{Config, ErrorJaula, Jaula, MITIGACIONES, MITIGACIONES_2, lanzar};
 pub use memoria::MemoriaCompartida;
 pub use propio::protegerse;
 

@@ -11,6 +11,7 @@ mod marca;
 mod paralelo;
 mod proceso;
 pub mod sistema;
+mod sonido;
 mod vista;
 
 pub use boveda::{AVISO_EXPORTAR, Boveda, Guardado, InformeSeguro};

@@ -18,11 +18,21 @@ pub const LADO_MAX: u32 = 8192;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Motor {
     Pdf,
-    /// Vídeo y audio.
+    /// Las imágenes de un vídeo.
     Video,
     Imagen,
     Texto,
+    /// HEIC y AVIF.
+    Foto,
+    /// El sonido de un vídeo o de un archivo de audio.
+    Sonido,
+    /// Foto de cámara sin revelar: se enseña la vista previa que lleva dentro.
+    Raw,
 }
+
+/// El sonido sale de la jaula siempre igual: números de 32 bits, dos canales y este ritmo.
+pub const CANALES: usize = 2;
+pub const RITMO: u32 = 48_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Audio {
@@ -39,7 +49,7 @@ pub struct Medios {
     /// Cero si no se sabe.
     pub duracion_ms: u64,
     pub video: bool,
-    /// Hay vídeo, pero este Windows no tiene su códec.
+    /// Hay vídeo, pero en un formato que el visor no conoce.
     pub falta_codec_video: bool,
     pub audio: Audio,
 }
@@ -78,16 +88,11 @@ pub enum Orden {
     Leer {
         desde: u64,
     },
-    /// Las cuatro siguientes responden con `Estado`.
-    Reproducir,
-    Pausar,
+    /// Siguiente trozo de sonido.
+    Sonido,
     Ir {
         ms: u64,
     },
-    Volumen {
-        por_cien: u8,
-    },
-    Estado,
     Cerrar,
 }
 
@@ -102,6 +107,8 @@ pub enum Fallo {
     ConClave,
     ClaveIncorrecta,
     SinSalidaDeAudio,
+    /// Foto de cámara sin vista previa dentro.
+    SinVistaPrevia,
 }
 
 /// Del visor al proceso principal.
@@ -118,12 +125,13 @@ pub enum Respuesta {
         fin: bool,
     },
     Zonas(Vec<Zona>),
-    /// Posición real del sonido.
-    Estado {
-        posicion_ms: u64,
-        reproduciendo: bool,
-        fin: bool,
+    /// Parejas de números en la memoria compartida, y el momento de la primera.
+    Sonido {
+        cuadros: u32,
+        tiempo_ms: u64,
     },
+    /// Salto hecho.
+    Hecho,
     /// Los píxeles BGRA, sin relleno, están en la memoria compartida.
     Imagen {
         ancho: u32,

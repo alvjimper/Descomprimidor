@@ -30,6 +30,7 @@ pub const MITIGACIONES: u64 = DEP
     | ASLR_ASCENDENTE
     | ASLR_ALTA_ENTROPIA
     | COMPROBAR_ACCESOS
+    | SIN_WIN32K
     | SIN_PUNTOS_DE_EXTENSION
     | SIN_CODIGO_DINAMICO
     | SOLO_SALTOS_VALIDOS
@@ -88,12 +89,6 @@ pub struct Config<'a> {
     pub programa: &'a Path,
     pub argumentos: &'a [&'a str],
     pub memoria_max: usize,
-    /// Permisos de Windows con nombre. Ninguno puede ser de red. El modo LPAC, sin los
-    /// permisos comunes a todas las apps aisladas, no es opcional: en el corriente Windows
-    /// acepta abrir el navegador por encargo.
-    pub permisos: &'a [&'a str],
-    /// Mitigaciones añadidas a las obligatorias.
-    pub extra: u64,
     #[cfg(feature = "fallos-de-prueba")]
     pub fallo: Option<FalloProvocado>,
 }
@@ -104,23 +99,11 @@ impl<'a> Config<'a> {
             programa,
             argumentos,
             memoria_max: 1 << 30,
-            permisos: &[],
-            extra: 0,
             #[cfg(feature = "fallos-de-prueba")]
             fallo: None,
         }
     }
 }
-
-/// Lo mínimo para que Windows descodifique y suene en LPAC: sin cualquiera de los cinco deja de
-/// funcionar algo (los dos últimos, HEVC, VP9 y AV1, que vienen en paquetes de la Tienda). No dan acceso a la red ni a archivos del usuario.
-pub const PERMISOS_DE_MEDIOS: &[&str] = &[
-    "registryRead",
-    "lpacCom",
-    "lpacMedia",
-    "lpacAppExperience",
-    "lpacIdentityServices",
-];
 
 /// Proceso aislado en marcha. Al soltarlo, Windows lo termina.
 pub struct Jaula {
@@ -177,65 +160,6 @@ impl Perfil {
 impl Drop for Perfil {
     fn drop(&mut self) {
         let _ = self.borrar();
-    }
-}
-
-/// `SE_GROUP_ENABLED`.
-const ACTIVADO: u32 = 4;
-
-/// Identificadores de Windows de unos permisos con nombre.
-struct Permisos {
-    /// Lo que reservó Windows: hay que liberarlo.
-    reservado: Vec<*mut c_void>,
-    lista: Vec<SID_AND_ATTRIBUTES>,
-}
-impl Permisos {
-    fn nuevos(nombres: &[&str]) -> Result<Self, ErrorJaula> {
-        let mut s = Self {
-            reservado: Vec::new(),
-            lista: Vec::new(),
-        };
-        for n in nombres {
-            // Lista de permitidos: ni por descuido se puede pedir uno de red.
-            if !PERMISOS_DE_MEDIOS.contains(n) {
-                return Err(ErrorJaula::Argumento);
-            }
-            let (mut grupos, mut sids) = (std::ptr::null_mut(), std::ptr::null_mut());
-            let (mut n_grupos, mut n_sids) = (0, 0);
-            // SAFETY: punteros de salida válidos. Windows devuelve dos listas con las
-            // longitudes indicadas; se apunta todo para liberarlo al soltar `s`, y los SID
-            // siguen vivos hasta entonces.
-            unsafe {
-                DeriveCapabilitySidsFromName(
-                    &HSTRING::from(*n),
-                    &mut grupos,
-                    &mut n_grupos,
-                    &mut sids,
-                    &mut n_sids,
-                )
-                .paso("permisos con nombre")?;
-                for i in 0..n_grupos as usize {
-                    s.reservado.push((*grupos.add(i)).0);
-                }
-                for i in 0..n_sids as usize {
-                    s.reservado.push((*sids.add(i)).0);
-                    s.lista.push(SID_AND_ATTRIBUTES {
-                        Sid: *sids.add(i),
-                        Attributes: ACTIVADO,
-                    });
-                }
-                s.reservado.extend([grupos.cast(), sids.cast()]);
-            }
-        }
-        Ok(s)
-    }
-}
-impl Drop for Permisos {
-    fn drop(&mut self) {
-        for p in &self.reservado {
-            // SAFETY: lo reservó Windows con LocalAlloc y se libera una sola vez.
-            unsafe { LocalFree(Some(HLOCAL(*p))) };
-        }
     }
 }
 
@@ -397,18 +321,12 @@ pub fn lanzar(cfg: &Config) -> Result<Jaula, ErrorJaula> {
             .paso("canal de mensajes")?;
     }
 
-    // Ni red, ni bibliotecas del usuario, ni dispositivos: solo lo que diga `permisos`.
-    let mut permisos = Permisos::nuevos(cfg.permisos)?;
+    // Ni red, ni bibliotecas del usuario, ni dispositivos: ningún permiso, y no hay forma de
+    // pedirlos. Tampoco los comunes a todas las apps aisladas (LPAC): con ellos Windows
+    // acepta abrir el navegador por encargo.
     #[allow(unused_mut)]
     let mut capacidades = SECURITY_CAPABILITIES {
         AppContainerSid: perfil.sid.0,
-        // Sin permisos, Windows exige que no haya ni lista.
-        Capabilities: if permisos.lista.is_empty() {
-            std::ptr::null_mut()
-        } else {
-            permisos.lista.as_mut_ptr()
-        },
-        CapabilityCount: permisos.lista.len() as u32,
         ..Default::default()
     };
     #[cfg(feature = "fallos-de-prueba")]
@@ -417,7 +335,7 @@ pub fn lanzar(cfg: &Config) -> Result<Jaula, ErrorJaula> {
     }
     let heredables = [h(&hijo_lee), h(&hijo_escribe)];
     #[allow(unused_mut)]
-    let mut mitigaciones = [MITIGACIONES | cfg.extra, MITIGACIONES_2];
+    let mut mitigaciones = [MITIGACIONES, MITIGACIONES_2];
     #[cfg(feature = "fallos-de-prueba")]
     if provocar(F::SinBloqueoGrafico) {
         mitigaciones[0] &= !SIN_WIN32K;
@@ -528,10 +446,7 @@ pub fn lanzar(cfg: &Config) -> Result<Jaula, ErrorJaula> {
 
     // El proceso existe pero todavía no ha ejecutado ni una instrucción.
     // Al retirar ya el perfil, se queda también sin carpeta privada donde escribir.
-    if let Err(e) = jaula
-        .comprobar(&perfil.sid, &permisos, cfg)
-        .and_then(|()| perfil.borrar())
-    {
+    if let Err(e) = jaula.comprobar(&perfil.sid).and_then(|()| perfil.borrar()) {
         jaula.terminar();
         return Err(e);
     }
@@ -546,7 +461,7 @@ pub fn lanzar(cfg: &Config) -> Result<Jaula, ErrorJaula> {
 
 impl Jaula {
     /// Pregunta a Windows, no a nuestra configuración, si cada protección está activa.
-    fn comprobar(&self, sid: &Sid, permisos: &Permisos, cfg: &Config) -> Result<(), ErrorJaula> {
+    fn comprobar(&self, sid: &Sid) -> Result<(), ErrorJaula> {
         let proceso = h(&self.proceso);
         let mut token = HANDLE::default();
         // SAFETY: proceso vivo y puntero de salida válido.
@@ -572,26 +487,11 @@ impl Jaula {
             return Err(ErrorJaula::Comprobar("modo LPAC"));
         }
         // El primer campo de TOKEN_GROUPS es el número de elementos.
-        let capacidades = leer_token(&token, TokenCapabilities)?;
-        // SAFETY: Windows rellenó el búfer con esta estructura y tantos elementos como dice.
-        let tiene = unsafe {
-            let g = capacidades.as_ptr().cast::<TOKEN_GROUPS>();
-            std::slice::from_raw_parts(
-                (&raw const (*g).Groups).cast::<SID_AND_ATTRIBUTES>(),
-                (*g).GroupCount as usize,
-            )
-        };
-        // Exactamente los pedidos: ni uno más.
-        let igual = |a: &SID_AND_ATTRIBUTES, b: &SID_AND_ATTRIBUTES| {
-            // SAFETY: ambos SID siguen vivos: uno en `capacidades` y otro en `permisos`.
-            unsafe { EqualSid(a.Sid, b.Sid) }.is_ok()
-        };
-        if tiene.len() != permisos.lista.len()
-            || !tiene
-                .iter()
-                .all(|t| permisos.lista.iter().any(|p| igual(t, p)))
+        if leer_token(&token, TokenCapabilities)?
+            .first()
+            .is_none_or(|n| *n as u32 != 0)
         {
-            return Err(ErrorJaula::Comprobar("sin permisos de más"));
+            return Err(ErrorJaula::Comprobar("sin ningún permiso"));
         }
 
         let mut dentro = BOOL::default();
@@ -622,7 +522,7 @@ impl Jaula {
         if self.politica(ProcessFontDisablePolicy)? & 1 == 0 {
             return Err(ErrorJaula::Comprobar("sin fuentes ajenas"));
         }
-        if cfg.extra & SIN_WIN32K != 0 && self.politica(ProcessSystemCallDisablePolicy)? & 1 == 0 {
+        if self.politica(ProcessSystemCallDisablePolicy)? & 1 == 0 {
             return Err(ErrorJaula::Comprobar("sin sistema gráfico"));
         }
         Ok(())

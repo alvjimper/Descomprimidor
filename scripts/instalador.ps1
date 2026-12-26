@@ -12,7 +12,7 @@ $paquete = Join-Path $raiz 'target\paquete'
 if (Test-Path $paquete) { Remove-Item $paquete -Recurse -Force }
 New-Item -ItemType Directory $paquete | Out-Null
 # Solo lo que usa la app: ni pruebas ni muestras.
-foreach ($a in 'Descomprimidor.exe', 'descomprimir.exe', 'extractor.exe', 'visor.exe', 'visor-simple.exe', 'pdfium.dll', 'NOGDI.dll') {
+foreach ($a in 'Descomprimidor.exe', 'descomprimir.exe', 'extractor.exe', 'visor.exe', 'visor-simple.exe', 'medios.dll', 'pdfium.dll', 'NOGDI.dll') {
     Copy-Item (Join-Path $raiz "dist\$a") $paquete
 }
 Copy-Item (Join-Path $compilado 'release\Desinstalar.exe') $paquete

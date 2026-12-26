@@ -4,7 +4,9 @@ App para Windows 11 que abre comprimidos y enseña su contenido **sin ejecutar n
 descomprime y se muestra en un proceso aislado, sin red y sin acceso a tus carpetas. La interfaz está en español.
 
 - **Abre:** ZIP, 7z, RAR (solo extraer), TAR, GZ, XZ y ZST, también con contraseña o divididos en fragmentos.
-- **Muestra:** PDF, texto, imágenes, vídeo y sonido.
+- **Muestra:** PDF y texto; fotos JPG, PNG, GIF, WebP, BMP, HEIC, AVIF, JPEG XL, TIFF, ICO y DDS, y la vista previa de
+  las RAW; vídeo AVI, MP4, MOV, MKV, WebM, WMV, MPG, TS y 3GP; sonido MP3, M4A, AAC, WAV, FLAC, OGG y WMA. No usa los
+  códecs de Windows: lleva los suyos, y trabajan dentro de la jaula.
 - **No se conecta a Internet** ni pide permisos de administrador.
 
 El [manual](recursos/Manual.html) explica cómo se usa.

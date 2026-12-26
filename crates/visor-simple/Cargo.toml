@@ -16,5 +16,6 @@ pdfium-render = { version = "0.9.7", default-features = false, features = [
     # Imprescindible: en 0.9.7, sin esta opción PDFium no se inicializa y se cae.
     "thread_safe",
 ] }
-image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
+image = { version = "0.25.10", default-features = false, features = ["bmp", "dds", "gif", "ico", "jpeg", "png", "pnm", "tiff", "webp"] }
+jxl-oxide = { version = "0.12.6", default-features = false, features = ["image"] }
 windows = { version = "0.101", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_Memory"] }

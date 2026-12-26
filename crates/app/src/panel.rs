@@ -281,7 +281,7 @@ impl Panel {
                     ui,
                     "Solo sonido",
                     if m {
-                        "Tu Windows no tiene el códec de este vídeo, así que solo se oye. La app no descarga códecs."
+                        "Este vídeo está guardado con un códec que el visor no conoce, así que solo se oye."
                     } else {
                         ""
                     },
@@ -484,7 +484,7 @@ impl Panel {
                 ui.label("Sin sonido");
             }
             Audio::FaltaCodec => {
-                ui.label("Falta el códec de sonido");
+                ui.label("Sonido no compatible");
             }
             Audio::SinSalida => {
                 ui.label("No hay altavoces");
@@ -598,6 +598,8 @@ pub fn centrado(ui: &mut Ui, titulo: &str, texto: &str) {
         if !texto.is_empty() {
             parrafo(ui, texto, paleta(ui).tinta);
         }
+        // El marco de alrededor llega hasta abajo.
+        ui.add_space((ui.available_height() - 1.0).max(0.0));
     });
 }
 

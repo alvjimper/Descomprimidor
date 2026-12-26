@@ -1,5 +1,6 @@
-//! JPG, PNG, GIF, WebP y BMP, con animaciones en GIF y WebP.
+//! JPG, PNG, GIF, WebP, BMP, TIFF, ICO, PNM, DDS y JPEG XL, con animaciones en GIF y WebP.
 use crate::accesos::Lienzo;
+use crate::raw::Previa;
 use crate::{Resultado, orden, responder};
 use image::codecs::{gif::GifDecoder, webp::WebPDecoder};
 use image::metadata::Orientation;
@@ -7,9 +8,10 @@ use image::{
     AnimationDecoder, DynamicImage, Frames, ImageDecoder, ImageError, ImageFormat, ImageReader,
     Limits, RgbaImage, imageops,
 };
+use jxl_oxide::integration::JxlDecoder;
 use protocolo::{Audio, Fallo, Medios, Orden, Respuesta};
 use std::fs::File;
-use std::io::{BufReader, Read, Seek};
+use std::io::{BufRead, BufReader, Cursor, Read, Seek};
 
 /// Los móviles con más resolución hacen fotos de 200 megapíxeles.
 const PIXELES_MAX: u64 = 205_000_000;
@@ -64,10 +66,12 @@ fn animacion(archivo: &File, formato: ImageFormat) -> Resultado<Option<Frames<'s
     })
 }
 
-fn entera(archivo: &File, formato: ImageFormat) -> Resultado<RgbaImage> {
-    let mut r = ImageReader::with_format(lector(archivo)?, formato);
+fn entera(mut r: ImageReader<impl BufRead + Seek>) -> Resultado<RgbaImage> {
     r.limits(limites());
-    let mut d = r.into_decoder().map_err(fallo)?;
+    decodificar(r.into_decoder().map_err(fallo)?)
+}
+
+fn decodificar(mut d: impl ImageDecoder) -> Resultado<RgbaImage> {
     cabe(&d)?;
     let giro = d.orientation().unwrap_or(Orientation::NoTransforms);
     let mut i = DynamicImage::from_decoder(d).map_err(fallo)?;
@@ -112,11 +116,52 @@ fn dibujar(i: &RgbaImage, lienzo: &mut Lienzo, max: (u32, u32), t: u64) -> Resul
     })
 }
 
+/// `FF 0A`, o la caja con la que empiezan los demás JPEG XL.
+fn es_jxl(inicio: &[u8]) -> bool {
+    inicio.starts_with(b"\xFF\x0A") || inicio.starts_with(b"\0\0\0\x0CJXL \r\n\x87\n")
+}
+
+/// La vista previa de una foto RAW.
+pub fn ensenar(p: Previa, lienzo: &mut Lienzo) -> Resultado<()> {
+    let jpg = ImageReader::with_format(Cursor::new(p.jpg), ImageFormat::Jpeg);
+    let mut i = DynamicImage::ImageRgba8(entera(jpg)?);
+    i.apply_orientation(p.giro);
+    fija(&i.into_rgba8(), lienzo)
+}
+
+fn fija(i: &RgbaImage, lienzo: &mut Lienzo) -> Resultado<()> {
+    let listo = Respuesta::Listo {
+        paginas: 1,
+        medios: None,
+    };
+    if responder(Ok(listo)).is_err() {
+        return Ok(());
+    }
+    while let Ok(o) = orden() {
+        let r = match o {
+            Orden::Pagina {
+                indice: 0,
+                ancho,
+                alto,
+            } => dibujar(i, lienzo, (ancho, alto), 0),
+            _ => Err(Fallo::OrdenInvalida),
+        };
+        if responder(r).is_err() {
+            break;
+        }
+    }
+    Ok(())
+}
+
 pub fn atender(archivo: File, lienzo: &mut Lienzo) -> Resultado<()> {
     let mut inicio = [0; 32];
     let n = lector(&archivo)?
         .read(&mut inicio)
         .map_err(|_| Fallo::ArchivoNoValido)?;
+    if es_jxl(&inicio[..n]) {
+        let d = JxlDecoder::new(lector(&archivo)?).map_err(fallo)?;
+        return fija(&decodificar(d)?, lienzo);
+    }
     let formato = image::guess_format(&inicio[..n]).map_err(|_| Fallo::ArchivoNoValido)?;
     if !matches!(
         formato,
@@ -125,10 +170,14 @@ pub fn atender(archivo: File, lienzo: &mut Lienzo) -> Resultado<()> {
             | ImageFormat::Gif
             | ImageFormat::WebP
             | ImageFormat::Bmp
+            | ImageFormat::Tiff
+            | ImageFormat::Ico
+            | ImageFormat::Pnm
+            | ImageFormat::Dds
     ) {
         return Err(Fallo::ArchivoNoValido);
     }
-    let fija = entera(&archivo, formato)?;
+    let quieta = entera(ImageReader::with_format(lector(&archivo)?, formato))?;
     let animada = match animacion(&archivo, formato)? {
         Some(mut f) => f.nth(1).is_some_and(|f| f.is_ok()),
         None => false,
@@ -150,7 +199,7 @@ pub fn atender(archivo: File, lienzo: &mut Lienzo) -> Resultado<()> {
                 indice: 0,
                 ancho,
                 alto,
-            } => dibujar(&fija, lienzo, (ancho, alto), 0),
+            } => dibujar(&quieta, lienzo, (ancho, alto), 0),
             Orden::Fotograma if animada => {
                 if cuadros.is_none() {
                     t = 0;

@@ -1,62 +1,81 @@
-//! Visor de vídeo y sonido. Vive dentro de la jaula y atiende un solo archivo, que recibe
-//! como acceso de lectura ya abierto. Dibuja en memoria compartida.
+//! Visor de vídeo, sonido y fotos HEIC y AVIF. Vive en la jaula estricta, sin ningún permiso
+//! ni acceso al sistema gráfico o al sonido de Windows, y atiende un solo archivo, que recibe
+//! ya abierto. Deja en memoria compartida imágenes y sonido ya convertidos.
 #![windows_subsystem = "windows"]
 
 mod accesos;
-mod audio;
-mod color;
-mod flujo;
-mod video;
+mod giro;
+mod motor;
 
+use accesos::Lienzo;
+use motor::{Archivo, Que};
 use protocolo::{Fallo, Motor, Orden, Respuesta, enviar, recibir};
-use std::io::{self, Stdin, Stdout};
+use std::io;
 
-/// Conversación con el proceso principal.
-struct Canal {
-    entrada: Stdin,
-    salida: Stdout,
-}
-impl Canal {
-    fn orden(&mut self) -> io::Result<Orden> {
-        recibir(&mut self.entrada)
-    }
-    fn responder(&mut self, r: &Respuesta) -> io::Result<()> {
-        enviar(&mut self.salida, r)
-    }
-}
-
-/// Error con el código de Windows, si lo hay, para poder diagnosticarlo.
-type Resultado<T> = Result<T, (Fallo, i32)>;
-
-fn atender(canal: &mut Canal) -> Resultado<()> {
-    const TUBERIA: (Fallo, i32) = (Fallo::OrdenInvalida, 0);
+fn atender() -> Result<(), Fallo> {
     let Ok(Orden::Abrir {
         motor,
         archivo,
         memoria,
         capacidad,
         ..
-    }) = canal.orden()
+    }) = recibir(&mut io::stdin())
     else {
-        return Err(TUBERIA);
+        return Err(Fallo::OrdenInvalida);
+    };
+    let que = match motor {
+        Motor::Video => Que::Video,
+        Motor::Sonido => Que::Sonido,
+        Motor::Foto => Que::Foto,
+        // Los atiende `visor-simple`.
+        Motor::Pdf | Motor::Imagen | Motor::Raw | Motor::Texto => return Err(Fallo::OrdenInvalida),
     };
     let (archivo, mut lienzo) =
-        accesos::recibir(archivo, memoria, capacidad).ok_or((Fallo::OrdenInvalida, 0))?;
-    match motor {
-        Motor::Video => video::atender(canal, archivo, &mut lienzo),
-        // Los atiende `visor-simple`, con una jaula más estricta.
-        Motor::Pdf | Motor::Imagen | Motor::Texto => Err(TUBERIA),
+        accesos::recibir(archivo, memoria, capacidad).ok_or(Fallo::OrdenInvalida)?;
+    let (mut a, medios) = Archivo::abrir(archivo, que)?;
+    let listo = Respuesta::Listo {
+        paginas: 1,
+        medios: (que != Que::Foto).then_some(medios),
+    };
+    if enviar(&mut io::stdout(), &listo).is_err() {
+        return Ok(());
+    }
+    while let Ok(o) = recibir(&mut io::stdin()) {
+        let r = responder(&mut a, que, &o, &mut lienzo);
+        let r = r.unwrap_or_else(|fallo| Respuesta::Error { fallo, codigo: 0 });
+        if enviar(&mut io::stdout(), &r).is_err() {
+            break;
+        }
+    }
+    Ok(())
+}
+
+fn responder(
+    a: &mut Archivo,
+    que: Que,
+    o: &Orden,
+    lienzo: &mut Lienzo,
+) -> Result<Respuesta, Fallo> {
+    match (que, o) {
+        (Que::Video, Orden::Fotograma) => a.fotograma(lienzo),
+        (Que::Sonido, Orden::Sonido) => a.sonido(lienzo),
+        (Que::Video | Que::Sonido, Orden::Ir { ms }) => a.ir(*ms),
+        (
+            Que::Foto,
+            Orden::Pagina {
+                indice: 0,
+                ancho,
+                alto,
+            },
+        ) => a.foto(lienzo, *ancho, *alto),
+        _ => Err(Fallo::OrdenInvalida),
     }
 }
 
 fn main() {
     // Un fallo inesperado cierra el visor sin dejar informes con el contenido.
     std::panic::set_hook(Box::new(|_| std::process::exit(3)));
-    let mut canal = Canal {
-        entrada: io::stdin(),
-        salida: io::stdout(),
-    };
-    if let Err((fallo, codigo)) = atender(&mut canal) {
-        let _ = canal.responder(&Respuesta::Error { fallo, codigo });
+    if let Err(fallo) = atender() {
+        let _ = enviar(&mut io::stdout(), &Respuesta::Error { fallo, codigo: 0 });
     }
 }

@@ -1,6 +1,6 @@
 //! Conversación con el extractor enjaulado.
 use crate::{Contexto, ErrorOp, Resultado};
-use aislamiento::{Config, Jaula, lanzar, mitigacion};
+use aislamiento::{Config, Jaula, lanzar};
 use protocolo::extractor::*;
 use protocolo::{escribir, recibir_hasta};
 use std::fs::File;
@@ -26,8 +26,6 @@ impl Proceso {
         let programa = programa()?;
         let mut cfg = Config::nueva(&programa, &[]);
         cfg.memoria_max = memoria;
-        // No dibuja ni reproduce nada, así que admite el máximo aislamiento.
-        cfg.extra = mitigacion::SIN_WIN32K;
         let mut jaula = lanzar(&cfg).map_err(ErrorOp::Aislamiento)?;
         let (Some(entrada), Some(salida)) = (jaula.entrada.take(), jaula.salida.take()) else {
             return Err(ErrorOp::ExtractorCaido("sin canal"));
