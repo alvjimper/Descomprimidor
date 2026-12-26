@@ -28,7 +28,7 @@ pdf = raiz / "terceros/pdfium"
 lista += [f"PDFium {pdf.joinpath('VERSION').read_text().replace(chr(10), ' ').strip()}: BSD y otras, abajo", "ZiFile (partes): MIT"]
 anotar("PDFium y lo que incluye", pdf, sorted(f for f in (pdf / "licenses").rglob("*") if f.is_file()))
 medios = raiz / "terceros/medios"
-lista += ["FFmpeg 9.0.3: LGPL 2.1 o posterior; código y forma de compilarlo en terceros/medios", "dav1d 1.5.5: BSD de dos cláusulas"]
+lista += ["FFmpeg 9.0.3: LGPL 2.1 o posterior; código y forma de compilarlo en https://github.com/alvjimper/Descomprimidor (terceros/medios)", "dav1d 1.5.5: BSD de dos cláusulas"]
 anotar("FFmpeg", medios, [medios / "licenses/ffmpeg.txt"])
 anotar("dav1d", medios, [medios / "licenses/dav1d.txt"])
 anotar("ZiFile (partes de la extracción)", raiz / "terceros/zifile")
