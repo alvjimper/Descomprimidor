@@ -9,7 +9,12 @@ descomprime y se muestra en un proceso aislado, sin red y sin acceso a tus carpe
 
 El [manual](recursos/Manual.html) explica cómo se usa.
 
-## Descargar e instalar
+## Instalar
+
+[Descarga el instalador](https://github.com/alvjimper/Descomprimidor/releases/latest) y ábrelo. Como no está firmado,
+Windows puede avisar de «editor desconocido»: en esa página está la huella para comprobar que es el auténtico.
+
+## Compilar
 
 Hace falta Windows 11 x64, [Rust](https://rustup.rs) con las herramientas de C++ de Visual Studio, y
 [Python 3](https://www.python.org). Descarga el repositorio y, dentro de su carpeta, ejecuta:
@@ -21,7 +26,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\preparar.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\instalador.ps1
 ```
 
-El primero compila los programas y el segundo crea `entrega\Instalar Descomprimidor.exe`. Ábrelo para instalar la app.
+El primero compila los programas y el segundo crea `entrega\Instalar Descomprimidor.exe`.
 
 ## Colaborar
 
